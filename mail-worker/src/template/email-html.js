@@ -2,12 +2,29 @@ import { parseHTML } from 'linkedom';
 import domainUtils from '../utils/domain-uitls';
 
 export default function emailHtmlTemplate(html, domain) {
-	const { document } = parseHTML(html || '');
-	document.querySelectorAll('script').forEach((script) => script.remove());
-	html = document.toString();
 
-	const baseDomain = domainUtils.toOssDomain(domain);
-	html = html.replace(/{{domain}}/g, baseDomain ? `${baseDomain}/` : '');
+	const { document } = parseHTML(html || '');
+	document.querySelectorAll('script').forEach(script => script.remove());
+	// 去掉内联事件和 javascript: 伪协议，避免 innerHTML 后再执行。
+	document.querySelectorAll('*').forEach(el => {
+		for (const name of el.getAttributeNames()) {
+			const lower = name.toLowerCase();
+			if (lower.startsWith('on') || lower === 'srcdoc') {
+				el.removeAttribute(name);
+				continue;
+			}
+			if (!['href', 'src', 'xlink:href', 'action', 'formaction', 'poster', 'background'].includes(lower)) {
+				continue;
+			}
+			const value = (el.getAttribute(name) || '').trim();
+			if (/^(javascript|vbscript):/i.test(value)) {
+				el.removeAttribute(name);
+			}
+		}
+	});
+	html = document.toString();
+	const baseDomain = domain ? domainUtils.toOssDomain(domain) : '';
+	html = html.replace(/{{domain}}/g, baseDomain ? `${baseDomain}/` : '/');
 	const safeHtmlJson = JSON.stringify(html).replace(/</g, '\\u003C');
 
 	return `<!DOCTYPE html>
@@ -47,19 +64,23 @@ export default function emailHtmlTemplate(html, domain) {
             const container = document.getElementById('container');
             const shadowRoot = container.attachShadow({ mode: 'open' });
 
+            // 提取 <body> 的 style 属性
             const bodyStyleRegex = /<body[^>]*style="([^"]*)"[^>]*>/i;
             const bodyStyleMatch = html.match(bodyStyleRegex);
             const bodyStyle = bodyStyleMatch ? bodyStyleMatch[1] : '';
 
+            // 移除 <body> 标签
             const cleanedHtml = html.replace(/<\\/?body[^>]*>/gi, '');
 
+            // 渲染内容
             shadowRoot.innerHTML = \`
                 <style>
                     :host {
                         all: initial;
                         width: 100%;
                         height: 100%;
-                        font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+                        font-family: Inter, -apple-system, BlinkMacSystemFont,
+                                    'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
                         font-size: 14px;
                         line-height: 1.5;
                         color: #13181D;
@@ -99,6 +120,7 @@ export default function emailHtmlTemplate(html, domain) {
                 </div>
             \`;
 
+            // 自动缩放
             autoScale(shadowRoot, container);
         }
 

@@ -43,7 +43,6 @@ const analysisService = {
 		if (!keys.length) {
 			return;
 		}
-
 		await Promise.all(keys.map(key => this.refreshEchartsCacheByKey(c, key.name)));
 	},
 

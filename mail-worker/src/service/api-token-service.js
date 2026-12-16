@@ -2,6 +2,7 @@ import BizError from '../error/biz-error';
 import { t } from '../i18n/i18n';
 import userService from './user-service';
 import roleService from './role-service';
+import accountService from './account-service';
 import adminUtils from '../utils/admin-utils';
 import cryptoUtils from '../utils/crypto-utils';
 import { isDel, userConst } from '../const/entity-const';
@@ -31,7 +32,6 @@ const apiTokenService = {
 		if (!userRow || userRow.isDel === isDel.DELETE) {
 			throw new BizError(t('notExistUser'));
 		}
-
 		if (userRow.status === userConst.status.BAN) {
 			throw new BizError(t('isBanUser'), 403);
 		}
@@ -237,6 +237,20 @@ const apiTokenService = {
 
 		const roleRow = await roleService.selectById(c, userRow.type);
 		return this.getApiStatus(c, userRow, roleRow);
+	},
+
+	async checkAndUpdateApiAddAccountLimit(c, userId) {
+		const userRow = await userService.selectById(c, userId);
+		if (!userRow) {
+			throw new BizError(t('notExistUser'));
+		}
+
+		const roleRow = await roleService.selectById(c, userRow.type);
+		if (!roleRow) {
+			throw new BizError(t('roleNotExist'));
+		}
+
+		await accountService.checkAndUpdateApiAddAccountLimit(c, userRow, roleRow);
 	}
 };
 

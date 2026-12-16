@@ -29,6 +29,7 @@ export default function emailTextTemplate(text) {
         }
 
         span {
+            font-family: inherit;
             white-space: pre-wrap;
             word-break: break-word;
             line-height: 1.5;

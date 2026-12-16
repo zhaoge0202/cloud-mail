@@ -93,7 +93,8 @@ const publicService = {
 			query.orderBy(desc(email.emailId));
 		}
 
-		return query.limit(size).offset(num);
+		const rows = await query.limit(size).offset(num);
+		return rows;
 
 	},
 
@@ -161,7 +162,7 @@ const publicService = {
 
 			userList.push(c.env.db.prepare(`
 				INSERT INTO account (email, name, user_id)
-				VALUES (?, ?, (SELECT user_id FROM user WHERE email = ?))
+				VALUES (?, ?, (SELECT user_id FROM user WHERE email = ? COLLATE NOCASE))
 			`).bind(email, emailUtils.getName(email), email));
 		}
 

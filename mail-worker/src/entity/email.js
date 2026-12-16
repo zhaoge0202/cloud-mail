@@ -3,11 +3,12 @@ import { sql } from 'drizzle-orm';
 export const email = sqliteTable('email', {
 	emailId: integer('email_id').primaryKey({ autoIncrement: true }),
 	sendEmail: text('send_email'),
-	envelopeFrom: text('envelope_from').default('').notNull(),
 	name: text('name'),
+	senderEmail: text('sender_email').default('').notNull(),
 	accountId: integer('account_id').notNull(),
 	userId: integer('user_id').notNull(),
 	subject: text('subject'),
+	code: text('code').default('').notNull(),
 	text: text('text'),
 	content: text('content'),
 	cc: text('cc').default('[]'),

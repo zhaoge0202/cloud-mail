@@ -1,16 +1,16 @@
 import http from '@/axios/index.js';
 
-export function emailList(accountId, emailId, timeSort, size, type) {
-    return http.get('/email/list', {params: {accountId, emailId, timeSort, size, type}})
+export function emailList(accountId, allReceive, emailId, timeSort, size, type, full, searchParams = {}) {
+    const {type: searchType, text, startDate, endDate} = searchParams
+    return http.get('/email/list', {params: {accountId, allReceive, emailId, timeSort, size, type, full, searchType, text, startDate, endDate}})
 }
 
 export function emailDelete(emailIds) {
     return http.delete('/email/delete?emailIds=' + emailIds)
 }
 
-// 已废弃：自动刷新关闭后不应再调用；保留函数避免旧引用报错
-export function emailLatest() {
-    return Promise.resolve([])
+export function emailLatest(emailId, accountId, allReceive) {
+    return http.get('/email/latest', {params: {emailId, accountId, allReceive}, noMsg: true, timeout: 35 * 1000})
 }
 
 export function emailDetail(emailId) {

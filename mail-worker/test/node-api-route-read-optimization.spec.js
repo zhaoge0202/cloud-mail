@@ -133,7 +133,8 @@ describe('用户 API 路由上下文复用', () => {
 		expect(accountService.addByAdmin).not.toHaveBeenCalled();
 		expect(accountService.selectByEmailIncludeDel).not.toHaveBeenCalled();
 		expect(accountService.countUserAccount).not.toHaveBeenCalled();
-		expect(settingService.query).not.toHaveBeenCalled();
+		// security.js 全局中间件会在入口做一次 settingService.query 自动初始化检查，路由本身不再重复调用
+		expect(settingService.query).toHaveBeenCalledTimes(1);
 		expect(userService.selectById).not.toHaveBeenCalled();
 		expect(roleService.selectById).not.toHaveBeenCalled();
 		expect(apiTokenService.checkAndUpdateApiAddAccountLimit).not.toHaveBeenCalled();

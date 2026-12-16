@@ -9,9 +9,10 @@ app.get('/email/list', async (c) => {
 	return c.json(result.ok(data));
 });
 
-// 自动刷新已关闭；保留路由兼容旧前端，固定返回空，避免无意义鉴权后的业务查询
+// 由 WebSocket 新邮件通知或重连时按需触发，无定时轮询
 app.get('/email/latest', async (c) => {
-	return c.json(result.ok([]));
+	const list = await emailService.latest(c, c.req.query(), userContext.getUserId(c));
+	return c.json(result.ok(list));
 });
 
 app.get('/email/detail', async (c) => {
