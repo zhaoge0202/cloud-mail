@@ -130,7 +130,6 @@ const settingService = {
 	},
 
 	async set(c, params) {
-		const settingData = await this.query(c);
 		params = pickSettingUpdateParams(params);
 
 		if (params.tgBotToken !== undefined) {
@@ -140,10 +139,25 @@ const settingService = {
 			}
 		}
 
-		let resendTokens = { ...settingData.resendTokens, ...params.resendTokens };
-		Object.keys(resendTokens).forEach(domain => {
-			if (!resendTokens[domain]) delete resendTokens[domain];
+		Object.keys(params).forEach(key => {
+			if (params[key] === undefined) {
+				delete params[key];
+			}
 		});
+
+		if (Object.keys(params).length === 0) {
+			return;
+		}
+
+		const settingData = await this.query(c);
+
+		if (params.resendTokens !== undefined) {
+			const resendTokens = { ...settingData.resendTokens, ...params.resendTokens };
+			Object.keys(resendTokens).forEach(domain => {
+				if (!resendTokens[domain]) delete resendTokens[domain];
+			});
+			params.resendTokens = JSON.stringify(resendTokens);
+		}
 
 		if (Array.isArray(params.emailPrefixFilter)) {
 			params.emailPrefixFilter = params.emailPrefixFilter + '';
@@ -157,7 +171,6 @@ const settingService = {
 			params.webhookUrl = domainUtils.toOssDomain(params.webhookUrl) || '';
 		}
 
-		params.resendTokens = JSON.stringify(resendTokens);
 		if (params.smtp2goTokens) {
 			const smtp2goTokens = { ...settingData.smtp2goTokens, ...params.smtp2goTokens };
 			Object.keys(smtp2goTokens).forEach(domain => {
@@ -172,10 +185,6 @@ const settingService = {
 
 		if (params.loginVerifyCount !== undefined && (!Number.isSafeInteger(params.loginVerifyCount) || params.loginVerifyCount < 1)) {
 			params.loginVerifyCount = 1;
-		}
-
-		if (Object.keys(params).length === 0) {
-			return;
 		}
 
 		await orm(c).update(setting).set({ ...params }).returning().get();

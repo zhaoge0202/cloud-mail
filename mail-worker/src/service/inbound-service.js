@@ -74,7 +74,16 @@ const inboundService = {
                 }
             }
 
-            // Prepare email parameters for storage
+            // Process attachments (both regular attachments and embedded files)
+            const allAttachments = [
+                ...(convertedData.attachments || []),
+                ...(convertedData.embeddedFiles || [])
+            ];
+            const { attachments, cidAttachments } = await this.processAttachments(allAttachments);
+            const shouldSaveAttachments = attachments.length > 0 && await r2Service.hasOSS({ env: c.env });
+            const finalStatus = account ? emailConst.status.RECEIVE : emailConst.status.NOONE;
+
+            // Prepare email parameters for storage (skip SAVING round-trip when no attachments need saving)
             const emailParams = {
                 toEmail: convertedData.toEmail,
                 toName: convertedData.toName,
@@ -92,42 +101,35 @@ const inboundService = {
                 messageId: convertedData.messageId,
                 userId: account ? account.userId : 0,
                 accountId: account ? account.accountId : 0,
-                isDel: isDel.DELETE,
-                status: emailConst.status.SAVING
+                isDel: shouldSaveAttachments ? isDel.DELETE : isDel.NORMAL,
+                status: shouldSaveAttachments ? emailConst.status.SAVING : finalStatus
             };
-
-            // Process attachments (both regular attachments and embedded files)
-            const allAttachments = [
-                ...(convertedData.attachments || []),
-                ...(convertedData.embeddedFiles || [])
-            ];
-            const { attachments, cidAttachments } = await this.processAttachments(allAttachments);
 
             // Save email to database
             let emailRow = await emailService.receive({ env: c.env }, emailParams, cidAttachments, r2Domain);
 
-            // Update attachment references
-            attachments.forEach(attachment => {
-                attachment.emailId = emailRow.emailId;
-                attachment.userId = emailRow.userId;
-                attachment.accountId = emailRow.accountId;
-            });
+            if (shouldSaveAttachments) {
+                // Update attachment references
+                attachments.forEach(attachment => {
+                    attachment.emailId = emailRow.emailId;
+                    attachment.userId = emailRow.userId;
+                    attachment.accountId = emailRow.accountId;
+                });
 
-            // Save attachments to R2 storage
-            if (attachments.length > 0 && await r2Service.hasOSS({ env: c.env })) {
+                // Save attachments to storage
                 try {
                     await attService.addAtt({ env: c.env }, attachments);
                 } catch (e) {
                     console.error('Error saving attachments:', e);
                 }
-            }
 
-            // Complete email processing
-            emailRow = await emailService.completeReceive(
-                { env: c.env }, 
-                account ? emailConst.status.RECEIVE : emailConst.status.NOONE, 
-                emailRow.emailId
-            );
+                // Complete email processing
+                emailRow = await emailService.completeReceive(
+                    { env: c.env },
+                    finalStatus,
+                    emailRow.emailId
+                );
+            }
 			notifyMailWsFromContext(c, emailRow);
 			if (settings.tgBotStatus === settingConst.tgBotStatus.OPEN && settings.tgChatId) {
 				await telegramService.sendEmailToBot(c, emailRow);

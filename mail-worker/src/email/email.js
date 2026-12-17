@@ -109,6 +109,23 @@ export async function email(message, env, ctx) {
 		const code = await aiService.extractCode({ env }, email, { aiCode, aiCodeFilter });
 		const fromAddress = email.from?.address || '';
 
+		const attachments = [];
+		const cidAttachments = [];
+
+		for (let item of email.attachments) {
+			let attachment = { ...item };
+			attachment.key = constant.ATTACHMENT_PREFIX + await fileUtils.getBuffHash(attachment.content) + fileUtils.getExtFileName(item.filename);
+			attachment.size = item.content.length ?? item.content.byteLength;
+			attachments.push(attachment);
+			if (attachment.contentId) {
+				cidAttachments.push(attachment);
+			}
+		}
+
+		// 无附件时直接一步写入最终状态，省去 SAVING 中间态索引写入与后续 UPDATE 往返
+		const hasAttachments = attachments.length > 0;
+		const finalStatus = account ? emailConst.status.RECEIVE : emailConst.status.NOONE;
+
 		const params = {
 			toEmail: message.to,
 			toName: toName,
@@ -127,40 +144,27 @@ export async function email(message, env, ctx) {
 			messageId: email.messageId,
 			userId: account ? account.userId : 0,
 			accountId: account ? account.accountId : 0,
-			isDel: isDel.DELETE,
-			status: emailConst.status.SAVING
+			isDel: hasAttachments ? isDel.DELETE : isDel.NORMAL,
+			status: hasAttachments ? emailConst.status.SAVING : finalStatus
 		};
-
-		const attachments = [];
-		const cidAttachments = [];
-
-		for (let item of email.attachments) {
-			let attachment = { ...item };
-			attachment.key = constant.ATTACHMENT_PREFIX + await fileUtils.getBuffHash(attachment.content) + fileUtils.getExtFileName(item.filename);
-			attachment.size = item.content.length ?? item.content.byteLength;
-			attachments.push(attachment);
-			if (attachment.contentId) {
-				cidAttachments.push(attachment);
-			}
-		}
 
 		let emailRow = await emailService.receive({ env }, params, cidAttachments, r2Domain);
 
-		attachments.forEach(attachment => {
-			attachment.emailId = emailRow.emailId;
-			attachment.userId = emailRow.userId;
-			attachment.accountId = emailRow.accountId;
-		});
+		if (hasAttachments) {
+			attachments.forEach(attachment => {
+				attachment.emailId = emailRow.emailId;
+				attachment.userId = emailRow.userId;
+				attachment.accountId = emailRow.accountId;
+			});
 
-		try {
-			if (attachments.length > 0) {
+			try {
 				await attService.addAtt({ env }, attachments);
+			} catch (e) {
+				console.error(e);
 			}
-		} catch (e) {
-			console.error(e);
-		}
 
-		emailRow = await emailService.completeReceive({ env }, account ? emailConst.status.RECEIVE : emailConst.status.NOONE, emailRow.emailId);
+			emailRow = await emailService.completeReceive({ env }, finalStatus, emailRow.emailId);
+		}
 
 		// 有账号才推个人收件箱；无人收件（无 account / userId=0）只推全部邮件。
 		notifyMailWs(env, ctx, emailRow);

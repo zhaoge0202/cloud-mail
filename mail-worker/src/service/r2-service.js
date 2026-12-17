@@ -3,6 +3,33 @@ import settingService from './setting-service';
 import kvObjService from './kv-obj-service';
 import { publicFileHeaders } from '../utils/att-headers';
 
+const ALLOWED_PUBLIC_KEY_PREFIXES = ['attachments/', 'static/'];
+
+/**
+ * 校验公开对象读取的存储 Key，防止在 KV 存储模式下通过 /oss/* 越权读取配置或会话键。
+ */
+export function isAllowedPublicObjectKey(key) {
+	if (typeof key !== 'string' || !key) {
+		return false;
+	}
+	let decoded;
+	try {
+		decoded = decodeURIComponent(key);
+	} catch {
+		return false;
+	}
+	if (
+		key.includes('..') ||
+		decoded.includes('..') ||
+		key.includes('\\') ||
+		decoded.includes('\\') ||
+		decoded.includes('\0')
+	) {
+		return false;
+	}
+	return ALLOWED_PUBLIC_KEY_PREFIXES.some(prefix => key.startsWith(prefix) && decoded.startsWith(prefix));
+}
+
 const r2Service = {
 
 	async storageType(c) {
@@ -62,6 +89,9 @@ const r2Service = {
 	 * can serve KV / R2 / S3 the same way.
 	 */
 	async toObjResp(c, key) {
+		if (!isAllowedPublicObjectKey(key)) {
+			return null;
+		}
 		try {
 			const storageType = await this.storageType(c);
 
