@@ -6,7 +6,7 @@ import emailService from './email-service';
 import orm from '../entity/orm';
 import account from '../entity/account';
 import user from '../entity/user';
-import { and, asc, eq, gt, inArray, count, sql, ne, or, lt, desc } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, count, sql, ne, lt, desc } from 'drizzle-orm';
 import { accountConst, isDel, settingConst } from '../const/entity-const';
 import settingService from './setting-service';
 import turnstileService from './turnstile-service';
@@ -115,42 +115,57 @@ const accountService = {
 		return orm(c).select().from(account).where(sql`${account.email} COLLATE NOCASE = ${email}`).get();
 	},
 
-	list(c, params, userId) {
+	async list(c, params, userId) {
 
 		let { accountId, size, lastSort } = params;
 
 		accountId = Number(accountId);
 		size = Number(size);
 		if (!Number.isSafeInteger(size) || size < 1) size = 30;
-		lastSort = Number(lastSort);
-
 		if (size > 30) {
 			size = 30;
 		}
-
-		if (!accountId) {
+		if (!Number.isSafeInteger(accountId) || accountId < 0) {
 			accountId = 0;
 		}
 
-		if(Number.isNaN(lastSort)) {
-			lastSort = 9999999999;
+		const hasLastSort = lastSort !== undefined && lastSort !== null && lastSort !== '' && !Number.isNaN(Number(lastSort));
+		const cursorSort = hasLastSort ? Number(lastSort) : null;
+		const baseConditions = [
+			eq(account.userId, userId),
+			eq(account.isDel, isDel.NORMAL)
+		];
+
+		// 首页直接按 (user_id, is_del, sort DESC, account_id ASC) 索引顺序读取，避免临时 B-Tree 排序
+		if (cursorSort === null) {
+			if (accountId > 0) {
+				baseConditions.push(lt(account.sort, 9999999999));
+			}
+			return orm(c).select().from(account)
+				.where(and(...baseConditions))
+				.orderBy(desc(account.sort), asc(account.accountId))
+				.limit(size)
+				.all();
 		}
 
-		return orm(c).select().from(account).where(
-			and(
-				eq(account.userId, userId),
-				eq(account.isDel, isDel.NORMAL),
-					or(
-						lt(account.sort, lastSort),
-						and(
-							eq(account.sort, lastSort),
-							gt(account.accountId, accountId)
-						)
-					))
-				)
-			.orderBy(desc(account.sort), asc(account.accountId))
+		// 翻页拆分为同 sort 精确 seek 与跨 sort 补齐，避免深翻页扫描大量同 sort 行
+		const sameSortRows = await orm(c).select().from(account)
+			.where(and(...baseConditions, eq(account.sort, cursorSort), gt(account.accountId, accountId)))
+			.orderBy(asc(account.accountId))
 			.limit(size)
 			.all();
+
+		if (sameSortRows.length >= size) {
+			return sameSortRows;
+		}
+
+		const nextSortRows = await orm(c).select().from(account)
+			.where(and(...baseConditions, lt(account.sort, cursorSort)))
+			.orderBy(desc(account.sort), asc(account.accountId))
+			.limit(size - sameSortRows.length)
+			.all();
+
+		return [...sameSortRows, ...nextSortRows];
 	},
 
 	async delete(c, params, userId) {

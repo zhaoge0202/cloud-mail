@@ -229,8 +229,12 @@ const oauthService = {
 		await orm(c).delete(oauth).where(inArray(oauth.userId, userIds)).run();
 	},
 
-	//定时任务凌晨清除未绑定邮箱的oauth用户
+	// 定时任务清除未绑定邮箱的 oauth 用户；全部 OAuth 开关关闭时跳过，避免每小时空跑 D1 删除
 	async clearNoBindOathUser(c) {
+		const { linuxdoSwitch, githubSwitch, googleSwitch } = await settingService.query(c);
+		if (linuxdoSwitch !== 0 && githubSwitch !== 0 && googleSwitch !== 0) {
+			return;
+		}
 		await orm(c).delete(oauth).where(eq(oauth.userId, 0)).run();
 	},
 

@@ -21,6 +21,7 @@ export async function email(message, env, ctx) {
 
 		const {
 			receive,
+			autoRefresh,
 			tgChatId,
 			tgBotStatus,
 			forwardStatus,
@@ -166,8 +167,10 @@ export async function email(message, env, ctx) {
 			emailRow = await emailService.completeReceive({ env }, finalStatus, emailRow.emailId);
 		}
 
-		// 有账号才推个人收件箱；无人收件（无 account / userId=0）只推全部邮件。
-		notifyMailWs(env, ctx, emailRow);
+		// 有账号才推个人收件箱；无人收件（无 account / userId=0）只推全部邮件。关闭自动刷新时跳过，避免唤醒 DO。
+		if (autoRefresh !== 1) {
+			notifyMailWs(env, ctx, emailRow);
+		}
 
 		if (ruleType === settingConst.ruleType.RULE) {
 			if (!emailService.matchForwardRule({

@@ -1,10 +1,24 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-const { receive, completeReceive, addAtt, parse } = vi.hoisted(() => ({
+const { receive, completeReceive, addAtt, parse, notifyMailWs, notifyMailWsFromContext, querySetting } = vi.hoisted(() => ({
 	receive: vi.fn(async (_c, params) => ({ emailId: 42, ...params })),
 	completeReceive: vi.fn(async (_c, status, emailId) => ({ emailId, status, isDel: 0 })),
 	addAtt: vi.fn(async () => {}),
 	parse: vi.fn(),
+	notifyMailWs: vi.fn(),
+	notifyMailWsFromContext: vi.fn(),
+	querySetting: vi.fn(async () => ({
+		receive: 0,
+		autoRefresh: 1,
+		tgBotStatus: 1,
+		forwardStatus: 1,
+		webhookStatus: 1,
+		ruleType: 0,
+		r2Domain: '',
+		noRecipient: 0,
+		aiCode: 1,
+		domainList: ['@example.com'],
+	})),
 }));
 
 vi.mock('postal-mime', () => ({ default: { parse } }));
@@ -14,17 +28,7 @@ vi.mock('../src/service/account-service', () => ({
 }));
 vi.mock('../src/service/setting-service', () => ({
 	default: {
-		query: vi.fn(async () => ({
-			receive: 0,
-			tgBotStatus: 1,
-			forwardStatus: 1,
-			webhookStatus: 1,
-			ruleType: 0,
-			r2Domain: '',
-			noRecipient: 0,
-			aiCode: 1,
-			domainList: ['@example.com'],
-		})),
+		query: querySetting,
 	},
 }));
 vi.mock('../src/service/att-service', () => ({ default: { addAtt } }));
@@ -37,7 +41,7 @@ vi.mock('../src/service/telegram-service', () => ({ default: { sendEmailToBot: v
 vi.mock('../src/service/ai-service', () => ({ default: { extractCode: vi.fn(async () => '') } }));
 vi.mock('../src/service/webhook-service', () => ({ default: { sendEmail: vi.fn() } }));
 vi.mock('../src/service/r2-service', () => ({ default: { hasOSS: vi.fn(async () => true) } }));
-vi.mock('../src/websocket/notify', () => ({ notifyMailWs: vi.fn(), notifyMailWsFromContext: vi.fn() }));
+vi.mock('../src/websocket/notify', () => ({ notifyMailWs, notifyMailWsFromContext }));
 vi.mock('../src/utils/file-utils', () => ({
 	default: { getBuffHash: vi.fn(async () => 'hash123'), getExtFileName: vi.fn(() => '.txt') },
 }));
@@ -79,6 +83,7 @@ describe('email ingest single-INSERT optimization', () => {
 		expect(receive.mock.calls[0][1]).toMatchObject({ isDel: 0, status: 0 });
 		expect(addAtt).not.toHaveBeenCalled();
 		expect(completeReceive).not.toHaveBeenCalled();
+		expect(notifyMailWs).not.toHaveBeenCalled();
 	});
 
 	test('email() uses SAVING then completeReceive when attachments exist', async () => {
@@ -122,5 +127,6 @@ describe('email ingest single-INSERT optimization', () => {
 		expect(receive.mock.calls[0][1]).toMatchObject({ isDel: 0, status: 0 });
 		expect(addAtt).not.toHaveBeenCalled();
 		expect(completeReceive).not.toHaveBeenCalled();
+		expect(notifyMailWsFromContext).not.toHaveBeenCalled();
 	});
 });

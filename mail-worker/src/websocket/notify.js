@@ -35,6 +35,9 @@ export function notifyMailWs(env, ctx, emailRow) {
 
 // Hono 请求里取 executionCtx 再推送（站内互发走 HTTP，没有独立的 email handler ctx）。
 export function notifyMailWsFromContext(c, emailRow) {
+	if (c?.get?.('setting')?.autoRefresh === 1) {
+		return;
+	}
 	let ctx;
 	try {
 		ctx = c.executionCtx;

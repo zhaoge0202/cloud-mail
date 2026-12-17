@@ -310,4 +310,30 @@ describe('custom API compatibility after upstream synchronization', () => {
 			fetchMock.mockRestore();
 		}
 	});
+
+	it('paginates accountService.list across sort tiers without temp B-tree sorting', async () => {
+		const userId = await createUser('paged-accounts@example.com');
+		await env.db.batch([
+			env.db.prepare('INSERT INTO account (email, name, user_id, sort, is_del) VALUES (?, ?, ?, ?, 0)').bind('p-a@example.com', 'a', userId, 5),
+			env.db.prepare('INSERT INTO account (email, name, user_id, sort, is_del) VALUES (?, ?, ?, ?, 0)').bind('p-b@example.com', 'b', userId, 5),
+			env.db.prepare('INSERT INTO account (email, name, user_id, sort, is_del) VALUES (?, ?, ?, ?, 0)').bind('p-c@example.com', 'c', userId, 2),
+			env.db.prepare('INSERT INTO account (email, name, user_id, sort, is_del) VALUES (?, ?, ?, ?, 0)').bind('p-d@example.com', 'd', userId, 0),
+		]);
+
+		const page1 = await accountService.list(context, { size: 2 }, userId);
+		expect(page1.map(a => a.email)).toEqual(['p-a@example.com', 'p-b@example.com']);
+
+		const page2 = await accountService.list(context, { size: 2, accountId: page1.at(-1).accountId, lastSort: page1.at(-1).sort }, userId);
+		expect(page2.map(a => a.email)).toEqual(['p-c@example.com', 'paged-accounts@example.com']);
+
+		const page3 = await accountService.list(context, { size: 2, accountId: page2.at(-1).accountId, lastSort: page2.at(-1).sort }, userId);
+		expect(page3.map(a => a.email)).toEqual(['p-d@example.com']);
+
+		const plan = await env.db.prepare(
+			'EXPLAIN QUERY PLAN SELECT * FROM account WHERE user_id = ? AND is_del = 0 ORDER BY sort DESC, account_id ASC LIMIT 30'
+		).bind(userId).all();
+		const details = plan.results.map(r => r.detail).join(' | ');
+		expect(details).toContain('idx_account_user_del_sort');
+		expect(details).not.toContain('TEMP B-TREE');
+	});
 });

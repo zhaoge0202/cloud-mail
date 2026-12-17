@@ -51,11 +51,18 @@ export default {
 			await analysisService.refreshEchartsCache({ env })
 			return;
 		}
-		await verifyRecordService.clearRecord({ env })
-		await userService.resetDaySendCount({ env })
-		await emailService.completeReceiveAll({ env })
-		await emailService.autoClean({ env })
-		await analysisService.refreshEchartsCache({ env })
-		await oauthService.clearNoBindOathUser({ env })
+		// 单次定时任务内复用 setting 缓存，避免多个任务重复读取 KV
+		const state = new Map();
+		const cronCtx = {
+			env,
+			get: (key) => state.get(key),
+			set: (key, value) => state.set(key, value),
+		};
+		await verifyRecordService.clearRecord(cronCtx)
+		await userService.resetDaySendCount(cronCtx)
+		await emailService.completeReceiveAll(cronCtx)
+		await emailService.autoClean(cronCtx)
+		await analysisService.refreshEchartsCache(cronCtx)
+		await oauthService.clearNoBindOathUser(cronCtx)
 	},
 };

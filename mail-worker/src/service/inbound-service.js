@@ -130,7 +130,9 @@ const inboundService = {
                     emailRow.emailId
                 );
             }
-			notifyMailWsFromContext(c, emailRow);
+			if (settings.autoRefresh !== 1) {
+				notifyMailWsFromContext(c, emailRow);
+			}
 			if (settings.tgBotStatus === settingConst.tgBotStatus.OPEN && settings.tgChatId) {
 				await telegramService.sendEmailToBot(c, emailRow);
 			}
